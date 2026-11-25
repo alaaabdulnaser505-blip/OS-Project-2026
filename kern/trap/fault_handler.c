@@ -267,6 +267,48 @@ int get_optimal_num_faults(struct WS_List *initWorkingSet, int maxWSSize, struct
 	panic("get_optimal_num_faults() is not implemented yet...!!");
 }
 
+static void t7meelPage(struct Env * page, uint32  address)
+{
+	int pageResult = alloc_page(page->env_page_directory, address , PERM_USER | PERM_WRITEABLE, 0);
+			if (pageResult == E_NO_MEM)
+				panic("no memory for faulted page");
+
+			pageResult = pf_read_env_page(page, (void*)address );
+
+			if (pageResult == E_PAGE_NOT_EXIST_IN_PF)
+			{
+				// bndwr 3leha fl stack w heap first lw msh tb3hm unmap
+				bool isStackPage = (address  >= USTACKBOTTOM && address < USTACKTOP);
+				bool isHeapPage = (address  >= USER_HEAP_START && address < USER_HEAP_MAX);
+				if (isStackPage || isHeapPage)
+				{
+					memset((void*)address , 0, PAGE_SIZE);
+					pt_set_page_permissions(page->env_page_directory, address , 0, PERM_MODIFIED);
+				}
+				else
+				{
+					unmap_frame(page->env_page_directory, address);
+					env_exit();
+				}
+			}
+}
+
+
+static void Ems7Page(struct Env* page, uint32 address)
+{
+	int permissions = pt_get_page_permissions(page->env_page_directory, address);
+	if (permissions >= 0 && (permissions & PERM_MODIFIED))
+	{
+		uint32* PageTablePtr = NULL;
+		struct FrameInfo* frame = get_frame_info(page->env_page_directory, address, &PageTablePtr);
+		if (frame != NULL && pf_update_env_page(page, address, frame) != 0) //m3rfsh yktb fl page file
+			panic("failed to save modified page");
+	}
+	unmap_frame(page->env_page_directory, address);
+}
+
+
+
 void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 {
 #if USE_KHEAP
@@ -287,28 +329,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 			//panic("page_fault_handler().FIFO PLACEMENT is not implemented yet...!!");
 			uint32 FaultVA  = ROUNDDOWN(fault_va, PAGE_SIZE);
 
-			int pageResult = alloc_page(faulted_env->env_page_directory, FaultVA , PERM_USER | PERM_WRITEABLE, 0);
-			if (pageResult == E_NO_MEM)
-				panic("no memory for faulted page");
-
-			pageResult = pf_read_env_page(faulted_env, (void*)FaultVA );
-
-			if (pageResult == E_PAGE_NOT_EXIST_IN_PF)
-			{
-				// bndwr 3leha fl stack w heap first lw msh tb3hm unmap 
-				bool isStackPage = (FaultVA  >= USTACKBOTTOM && FaultVA < USTACKTOP);
-				bool isHeapPage = (FaultVA  >= USER_HEAP_START && FaultVA < USER_HEAP_MAX);
-				if (isStackPage || isHeapPage)
-				{
-					memset((void*)FaultVA , 0, PAGE_SIZE);
-					pt_set_page_permissions(faulted_env->env_page_directory, FaultVA , 0, PERM_MODIFIED);
-				}
-				else
-				{
-					unmap_frame(faulted_env->env_page_directory, FaultVA);
-					env_exit();
-				}
-			}
+			t7meelFaultPage(faulted_env,FaultVA);
 
 			struct WorkingSetElement* newElement = env_page_ws_list_create_element(faulted_env, FaultVA);
 			
@@ -340,8 +361,33 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		{
 			//TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [1] FIFO Replacement
 			//Your code is here
+			uint32 FaultVA = ROUNDDOWN(fault_va, PAGE_SIZE);
+
+			//el victim = el page elly page_last_WS_element by4awer 3aleha
+			victimWSElement = faulted_env->page_last_WS_element;
+			if (victimWSElement == NULL)
+				victimWSElement = LIST_FIRST(&(faulted_env->page_WS_active_list));
+
+			//write el victim lel page file law modified, w unmap it
+			Ems7Page(faulted_env, victimWSElement->virtual_address);
+
+			//load el faulted page f nafs el element
+			t7meelPage(faulted_env, FaultVA);
+			victimWSElement->virtual_address = FaultVA;
+			victimWSElement->sweeps_counter = 0;
+			victimWSElement->time_stamp = 0;
+
+			//page_last_WS_element byfdal ykhod el element elly ba3do, w law a5er element yrga3 le awel element
+			struct WorkingSetElement* ellyB3do = LIST_NEXT(victimWSElement);
+			if (ellyB3do == NULL)
+				ellyB3do = LIST_FIRST(&(faulted_env->page_WS_active_list));
+
+			faulted_env->page_last_WS_element = ellyB3do;
+
+
+			
 			//Comment the following line
-			panic("page_fault_handler().FIFO REPLACEMENT is not implemented yet...!!");
+			//panic("page_fault_handler().FIFO REPLACEMENT is not implemented yet...!!");
 		}
 		else if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_LISTS_APPROX))
 		{
