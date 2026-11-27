@@ -351,8 +351,63 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		{
 			//TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [2] LRU Placement
 			//Your code is here
+
+			uint32 FaultVA = ROUNDDOWN(fault_va, PAGE_SIZE);
+			int activeMax = faulted_env->page_WS_max_size - faulted_env->page_2nd_WS_size;
+
+			struct WorkingSetElement* ElementHyt7at = NULL;
+
+			struct WorkingSetElement* ElementL2enah = NULL;
+			struct WorkingSetElement* cur = NULL;
+
+			// 3ayz t3rf meen elly fault hd mwgood fl 2nd list wla hd gdeed
+			LIST_FOREACH(cur,&(faulted_env->page_WS_second_list),WorkingSetElement)
+			{
+				if(ROUNDDOWN(cur->virtual_address,PAGE_SIZE)==FaultVA)
+				{
+					ElementL2enah= cur;
+					break;
+				}
+			}
+
+
+			if(ElementL2enah != NULL)
+			{
+				// 2msh el secondListElement mn second w insert in active head (don't forget to set present)
+				LIST_REMOVE(&(faulted_env->page_WS_second_list), ElementL2enah);
+				pt_set_page_permissions(faulted_env->env_page_directory, ElementL2enah->virtual_address, PERM_PRESENT , 0 );
+				ElementHyt7at = ElementL2enah;
+			}
+			else
+			{
+				// e3ml el page w 7tha fl active
+				t7meelPage(faulted_env,FaultVA);
+				ElementHyt7at = env_page_ws_list_create_element(faulted_env, FaultVA);
+			}
+
+			//lw el active full 2msh el overflow mn active w insert in second head (don't forget to clear present)
+			if(LIST_SIZE(&(faulted_env->page_WS_active_list)) >= activeMax )
+			{
+				struct WorkingSetElement * overflow = LIST_LAST(&(faulted_env->page_WS_active_list));
+				LIST_REMOVE(&(faulted_env->page_WS_active_list), overflow);
+				pt_set_page_permissions(faulted_env->env_page_directory, overflow->virtual_address, 0 , PERM_PRESENT);
+				LIST_INSERT_HEAD(&(faulted_env->page_WS_second_list), overflow);
+			}
+
+			LIST_INSERT_HEAD(&(faulted_env->page_WS_active_list), ElementHyt7at);
+
+			// keep track ll page_last_WS_element
+			if(LIST_SIZE(&(faulted_env->page_WS_active_list))+ LIST_SIZE(&(faulted_env->page_WS_second_list)) == faulted_env->page_WS_max_size)
+			{
+				faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_active_list));
+			}
+			else
+			{
+				faulted_env->page_last_WS_element = NULL;
+			}
+			
 			//Comment the following line
-			panic("page_fault_handler().LRU PLACEMENT is not implemented yet...!!");
+			//panic("page_fault_handler().LRU PLACEMENT is not implemented yet...!!");
 		}
 	}
 	else
@@ -365,6 +420,7 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 
 			//el victim = el page elly page_last_WS_element by4awer 3aleha
 			victimWSElement = faulted_env->page_last_WS_element;
+			// el condition de mlhash lazma bs 27tiaty
 			if (victimWSElement == NULL)
 				victimWSElement = LIST_FIRST(&(faulted_env->page_WS_active_list));
 
@@ -393,8 +449,71 @@ void page_fault_handler(struct Env * faulted_env, uint32 fault_va)
 		{
 			//TODO: [PROJECT'26.IM#1] FAULT HANDLER II - [3] LRU Replacement
 			//Your code is here
+
+			uint32 FaultVA = ROUNDDOWN(fault_va, PAGE_SIZE);
+			int activeMax = faulted_env->page_WS_max_size - faulted_env->page_2nd_WS_size;
+
+			struct WorkingSetElement* ElementHyt7at = NULL;
+			struct WorkingSetElement* ElementL2enah = NULL;
+			struct WorkingSetElement* cur = NULL;
+
+			// 3ayz t3rf meen elly fault hd mwgood fl 2nd list wla hd gdeed
+			LIST_FOREACH(cur,&(faulted_env->page_WS_second_list),WorkingSetElement)
+			{
+				if(ROUNDDOWN(cur->virtual_address,PAGE_SIZE)==FaultVA)
+				{
+					ElementL2enah= cur;
+					break;
+				}
+			}
+
+			if(ElementL2enah != NULL)
+			{
+				// 2msh el secondListElement mn second w insert in active head (don't forget to set present)
+				LIST_REMOVE(&(faulted_env->page_WS_second_list), ElementL2enah);
+				pt_set_page_permissions(faulted_env->env_page_directory, ElementL2enah->virtual_address, PERM_PRESENT , 0 );
+				ElementHyt7at = ElementL2enah;
+			}
+			else
+			{
+				if(LIST_SIZE(&(faulted_env->page_WS_second_list)) > 0)
+				{
+					victimWSElement = LIST_LAST(&(faulted_env->page_WS_second_list));
+					LIST_REMOVE(&(faulted_env->page_WS_second_list), victimWSElement);
+				}
+				else
+				{
+					victimWSElement = LIST_LAST(&(faulted_env->page_WS_active_list));
+					LIST_REMOVE(&(faulted_env->page_WS_active_list), victimWSElement);
+				}
+
+				Ems7Page(faulted_env, victimWSElement-> virtual_address);
+
+				kfree(victimWSElement);
+				// e3ml el page w 7tha fl active
+				t7meelPage(faulted_env,FaultVA);
+				ElementHyt7at = env_page_ws_list_create_element(faulted_env, FaultVA);
+			}
+
+
+
+			//lw el active full 2msh el overflow mn active w insert in second head (don't forget to clear present)
+			if(LIST_SIZE(&(faulted_env->page_WS_active_list)) >= activeMax )
+			{
+				struct WorkingSetElement * overflow = LIST_LAST(&(faulted_env->page_WS_active_list));
+				LIST_REMOVE(&(faulted_env->page_WS_active_list), overflow);
+				pt_set_page_permissions(faulted_env->env_page_directory, overflow->virtual_address, 0 , PERM_PRESENT);
+				LIST_INSERT_HEAD(&(faulted_env->page_WS_second_list), overflow);
+			}
+
+
+			LIST_INSERT_HEAD(&(faulted_env->page_WS_active_list), ElementHyt7at);
+			// keep track ll page_last_WS_element
+			faulted_env->page_last_WS_element = LIST_FIRST(&(faulted_env->page_WS_active_list));
+
+			
 			//Comment the following line
-			panic("page_fault_handler().LRU REPLACEMENT is not implemented yet...!!");
+			//panic("page_fault_handler().LRU REPLACEMENT is not implemented yet...!!");
 		}
 	}
 
