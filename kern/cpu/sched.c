@@ -443,6 +443,7 @@ void clock_interrupt_handler(struct Trapframe* tf)
 					enqueue(&(ProcessQueues.env_ready_queues[i - 1]), e);
 				}
 			}
+        release_kspinlock(&ProcessQueues.qlock);
 		}
 
 	/********DON'T CHANGE THESE LINES***********/
