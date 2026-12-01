@@ -13,6 +13,9 @@
 #include <kern/cpu/lapic.h>
 #include <kern/conc/bigkernellock.h>
 
+extern uint32 mlfq_starv_thresh;
+extern void sched_set_starv_thresh(uint32 starvThresh);
+
 
 uint32 isSchedMethodRR(){return (scheduler_method == SCH_RR);}
 uint32 isSchedMethodMLFQ(){return (scheduler_method == SCH_MLFQ); }
@@ -233,8 +236,34 @@ void sched_init_MLFQ(uint8 numOfLevels, uint8 *quantumOfEachLevel, uint32 starvT
 	//TODO: [PROJECT'26.IM#3] CPU SCHEDULING - [2] sched_init_MLFQ
 	{
 		//Your code is here
+
+		if (numOfLevels == 0 || quantumOfEachLevel == NULL)
+			panic("sched_init_MLFQ: invalid parameters");
+
+#if !USE_KHEAP
+		panic("sched_init_MLFQ: MLFQ requires USE_KHEAP");
+#else
+		num_of_ready_queues = numOfLevels;
+
+		ProcessQueues.env_ready_queues =
+			kmalloc(numOfLevels * sizeof(struct Env_Queue));
+
+		quantums = kmalloc(numOfLevels * sizeof(uint8));
+
+		if (ProcessQueues.env_ready_queues == NULL || quantums == NULL)
+			panic("sched_init_MLFQ: allocation failed");
+
+		for (int i = 0; i < numOfLevels; i++)
+		{
+			init_queue(&ProcessQueues.env_ready_queues[i]);
+			quantums[i] = quantumOfEachLevel[i];
+		}
+
+		sched_set_starv_thresh(starvThresh);
+#endif
+
 		//Comment the following line
-		panic("sched_init_MLFQ() is not implemented yet...!!");
+		//panic("sched_init_MLFQ() is not implemented yet...!!");
 
 	}
 
@@ -312,18 +341,54 @@ struct Env* fos_scheduler_RR()
 //=========================
 struct Env* fos_scheduler_MLFQ()
 {
-	//Apply the MLFQ with the specified levels to pick up the next environment
-	//Note: the "curenv" (if exist) should be placed in its correct queue
-	/*To protect process Qs (or info of current process) in multi-CPU************************/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
-		panic("fos_scheduler_MLFQ: q.lock is not held by this CPU while it's expected to be.");
-	/****************************************************************************************/
+	/* The caller must hold the ready-queues lock. */
+	if (!holding_kspinlock(&ProcessQueues.qlock))
+		panic("fos_scheduler_MLFQ: q.lock is not held by this CPU");
 
-	//TODO: [PROJECT'26.IM#3] CPU SCHEDULING - [3] fos_scheduler_MLFQ
-	//Your code is here
-	//Comment the following line
-	panic("fos_scheduler_MLFQ() is not implemented yet...!!");
+	if (num_of_ready_queues == 0 || ProcessQueues.env_ready_queues == NULL)
+		return NULL;
+
+	struct Env* current = get_cpu_proc();
+
+	/* Reinsert the previous process if it yielded and is still ready. */
+	if (current != NULL && current->env_status == ENV_READY)
+	{
+		uint8 level = current->mlfq_level;
+
+		if (level >= num_of_ready_queues)
+			level = num_of_ready_queues - 1;
+
+		current->mlfq_level = level;
+		current->mlfq_wait_start = ticks;
+		enqueue(&ProcessQueues.env_ready_queues[level], current);
+	}
+
+	/* Select from the highest-priority non-empty queue. */
+	for (int i = 0; i < num_of_ready_queues; i++)
+	{
+		if (!LIST_EMPTY(&ProcessQueues.env_ready_queues[i]))
+		{
+			struct Env* next = dequeue(&ProcessQueues.env_ready_queues[i]);
+
+			if (next != NULL)
+			{
+				/*
+				 * A positive quantum is programmed here.
+				 * Quantum 0 requires the timer path to explicitly support
+				 * non-preemptive FCFS; skipping this call alone does not
+				 * disable a previously configured LAPIC timer.
+				 */
+				if (quantums[i] > 0)
+					cpuclk_set_counter(quantums[i]);
+
+				return next;
+			}
+		}
+	}
+
+	return NULL;
 }
+
 
 //=========================
 // [9] BSD Scheduler:
@@ -357,11 +422,28 @@ void clock_interrupt_handler(struct Trapframe* tf)
 {
 	if (isSchedMethodMLFQ())
 	{
-		//TODO: [PROJECT'26.IM#3] CPU SCHEDULING - [4] clock_interrupt_handler
-		//Your code is here
-		//Comment the following line
-		panic("clock_interrupt_handler() is not implemented yet...!!");
-	}
+		acquire_kspinlock(&ProcessQueues.qlock);
+
+		//demote the running process one level when its quantum expires
+		struct Env* cur = get_cpu_proc();
+		if (cur != NULL && cur->env_status == ENV_RUNNING && cur->mlfq_level < num_of_ready_queues - 1)
+			cur->mlfq_level++;
+
+		//promote starving processes
+		for (int i = 1; i < num_of_ready_queues; i++)
+		{
+			struct Env* e;
+			LIST_FOREACH_SAFE(e, &(ProcessQueues.env_ready_queues[i]), Env)
+			{
+				if ((ticks - e->mlfq_wait_start) >= mlfq_starv_thresh)
+				{
+					remove_from_queue(&(ProcessQueues.env_ready_queues[i]), e);
+					e->mlfq_level = i - 1;
+					e->mlfq_wait_start = ticks;
+					enqueue(&(ProcessQueues.env_ready_queues[i - 1]), e);
+				}
+			}
+		}
 
 	/********DON'T CHANGE THESE LINES***********/
 	ticks++ ;
@@ -378,7 +460,6 @@ void clock_interrupt_handler(struct Trapframe* tf)
 		{
 			update_WS_time_stamps();
 		}
-		//cprintf("\n***************\nClock Handler\n***************\n") ;
 		lapic_eoi();
 		yield();
 	}
