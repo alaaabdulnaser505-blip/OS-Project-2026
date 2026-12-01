@@ -420,51 +420,66 @@ struct Env* fos_scheduler_PRIRR()
 //========================================
 void clock_interrupt_handler(struct Trapframe* tf)
 {
-	if (isSchedMethodMLFQ())
-	{
-		acquire_kspinlock(&ProcessQueues.qlock);
+    if (isSchedMethodMLFQ())
+    {
+        acquire_kspinlock(&ProcessQueues.qlock);
 
-		//demote the running process one level when its quantum expires
-		struct Env* cur = get_cpu_proc();
-		if (cur != NULL && cur->env_status == ENV_RUNNING && cur->mlfq_level < num_of_ready_queues - 1)
-			cur->mlfq_level++;
+        // Demote the running process one level when its quantum expires
+        struct Env* cur = get_cpu_proc();
 
-		//promote starving processes
-		for (int i = 1; i < num_of_ready_queues; i++)
-		{
-			struct Env* e;
-			LIST_FOREACH_SAFE(e, &(ProcessQueues.env_ready_queues[i]), Env)
-			{
-				if ((ticks - e->mlfq_wait_start) >= mlfq_starv_thresh)
-				{
-					remove_from_queue(&(ProcessQueues.env_ready_queues[i]), e);
-					e->mlfq_level = i - 1;
-					e->mlfq_wait_start = ticks;
-					enqueue(&(ProcessQueues.env_ready_queues[i - 1]), e);
-				}
-			}
+        if (cur != NULL &&
+            cur->env_status == ENV_RUNNING &&
+            cur->mlfq_level < num_of_ready_queues - 1)
+        {
+            cur->mlfq_level++;
+        }
+
+        // Promote starving processes
+        for (int i = 1; i < num_of_ready_queues; i++)
+        {
+            struct Env* e;
+
+            LIST_FOREACH_SAFE(e, &(ProcessQueues.env_ready_queues[i]), Env)
+            {
+                if ((ticks - e->mlfq_wait_start) >= mlfq_starv_thresh)
+                {
+                    remove_from_queue(&(ProcessQueues.env_ready_queues[i]), e);
+
+                    e->mlfq_level = i - 1;
+                    e->mlfq_wait_start = ticks;
+
+                    enqueue(&(ProcessQueues.env_ready_queues[i - 1]), e);
+                }
+            }
+        }
+
+        // Release after finishing all queue operations
         release_kspinlock(&ProcessQueues.qlock);
-		}
+    }
 
-	/********DON'T CHANGE THESE LINES***********/
-	ticks++ ;
-	struct Env* p = get_cpu_proc();
-	if (p == NULL)
-	{
-		lapic_eoi();
-		fos_scheduler();
-	}
-	else
-	{
-		p->nClocks++ ;
-		if(isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
-		{
-			update_WS_time_stamps();
-		}
-		lapic_eoi();
-		yield();
-	}
-	/*****************************************/
+    /******** DON'T CHANGE THESE LINES ***********/
+    ticks++;
+
+    struct Env* p = get_cpu_proc();
+
+    if (p == NULL)
+    {
+        lapic_eoi();
+        fos_scheduler();
+    }
+    else
+    {
+        p->nClocks++;
+
+        if (isPageReplacmentAlgorithmLRU(PG_REP_LRU_TIME_APPROX))
+        {
+            update_WS_time_stamps();
+        }
+
+        lapic_eoi();
+        yield();
+    }
+    /*****************************************/
 }
 
 //===================================================================
