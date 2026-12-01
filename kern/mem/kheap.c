@@ -61,11 +61,13 @@ void* create_buddy_space()
 {
 	//TODO: [PROJECT'26.GM#2] KERNEL HEAP - [4] create_buddy_space
 	//Your code is here
+	acquire_kspinlock(&kheap_lock);
 	 uint32 pageVirtualAddress = kheapPageAllocBreak;
 
     if (pageVirtualAddress > KERNEL_HEAP_MAX ||
         PAGE_SIZE > KERNEL_HEAP_MAX - pageVirtualAddress)
     {
+		release_kspinlock(&kheap_lock);
         return NULL;
     }
 
@@ -74,11 +76,12 @@ void* create_buddy_space()
                    PERM_WRITEABLE | PERM_BUDDY,
                    1) != 0)
     {
+		release_kspinlock(&kheap_lock);
         return NULL;
     }
 
     kheapPageAllocBreak = pageVirtualAddress + PAGE_SIZE;
-
+   release_kspinlock(&kheap_lock);
     return (void*)pageVirtualAddress;
 	//Comment the following line
 	//panic("create_buddy_space() not implemented");
