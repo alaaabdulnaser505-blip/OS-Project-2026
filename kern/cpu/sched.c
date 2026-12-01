@@ -379,8 +379,10 @@ struct Env* fos_scheduler_MLFQ()
 				 * disable a previously configured LAPIC timer.
 				 */
 				if (quantums[i] > 0)
-					cpuclk_set_counter(quantums[i]);
-
+{
+                  cpuclk_set_counter(quantums[i]);
+                  cpuclk_start();
+}
 				return next;
 			}
 		}
@@ -388,8 +390,6 @@ struct Env* fos_scheduler_MLFQ()
 
 	return NULL;
 }
-
-
 //=========================
 // [9] BSD Scheduler:
 //=========================
