@@ -131,17 +131,30 @@ void sched_delete_ready_queues()
 //============================================================
 void sched_insert_ready(struct Env* env)
 {
-	/*To protect process Qs (or info of current process) in multi-CPU*/
-	if(!holding_kspinlock(&ProcessQueues.qlock))
-		panic("sched: q.lock is not held by this CPU while it's expected to be.");
-	/*********************************************************************/
+    if (!holding_kspinlock(&ProcessQueues.qlock))
+        panic("sched: q.lock is not held by this CPU");
 
-	assert(env != NULL);
-	{
-		//cprintf("\nInserting %d into ready queue 0\n", env->env_id);
-		env->env_status = ENV_READY ;
-		enqueue(&(ProcessQueues.env_ready_queues[env->priority]), env);
-	}
+    assert(env != NULL);
+
+    if (isSchedMethodMLFQ())
+    {
+        // A newly created process starts at the highest priority level
+       if (env->env_status == ENV_NEW || env->env_status == ENV_UNKNOWN)
+        env->mlfq_level = 0;
+
+        if (env->mlfq_level >= num_of_ready_queues)
+            env->mlfq_level = num_of_ready_queues - 1;
+
+        env->mlfq_wait_start = ticks;
+        env->env_status = ENV_READY;
+
+        enqueue(&ProcessQueues.env_ready_queues[env->mlfq_level], env);
+    }
+    else
+    {
+        env->env_status = ENV_READY;
+        enqueue(&ProcessQueues.env_ready_queues[env->priority], env);
+    }
 }
 
 //=================================================
