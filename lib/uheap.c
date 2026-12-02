@@ -31,13 +31,16 @@ uint8 uheap_is_buddy[uheap_pages];
 //=================================
 // [1] CREATE NEW BUDDY SPACE:
 //=================================
+static uint32 uheapUsedPages = 0;
+#define UHEAP_HAS_HOLES() (uheapUsedPages < (uheapPageAllocBreak - uheapPageAllocStart) / PAGE_SIZE)
+
 void* create_buddy_space()
 {
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [1] create_buddy_space
 	//Your code is here
-	uint32 rn = 0, maxRun = 0,exactAddr = 0, wrst_addr = 0;;
+	uint32 rn = 0, maxRun = 0,exactAddr = 0, wrst_addr = 0;
 	int type = -1;
-
+if (UHEAP_HAS_HOLES())
 		for (uint32 i = uheapPageAllocStart; i < uheapPageAllocBreak; )
 		{
 			uint32 crr = (i - USER_HEAP_START) / PAGE_SIZE;
@@ -104,6 +107,7 @@ void* create_buddy_space()
 		sys_allocate_user_mem(va, PAGE_SIZE);
 		uheap_arr[pg] = 1;
 		uheap_is_buddy[pg] = 1;
+		uheapUsedPages++;
 		return (void*)va;
 
 	//Comment the following line
@@ -124,6 +128,7 @@ void  delete_buddy_space(void *va)
 		return;
 
 	uheap_is_buddy[pg] = 0,uheap_arr[pg] = 0;
+	uheapUsedPages--;
 	sys_free_user_mem(adr, PAGE_SIZE);
 
 	if (adr + PAGE_SIZE == uheapPageAllocBreak)
@@ -161,13 +166,14 @@ void* malloc(uint32 size)
 	//==============================================================
 	//TODO: [PROJECT'26.IM#2] USER HEAP - [3] malloc
 	//Your code is here
-	uint32 center=0,max_center=0,start_address,address_of_max;
+	uint32 center=0,max_center=0,start_address=0,address_of_max;
 	uint32 num_of_pages=ROUNDUP(size,PAGE_SIZE)/PAGE_SIZE;
 	int type=-1;
 	if(size<=DYN_ALLOC_MAX_BLOCK_SIZE)
 		{
 			return alloc_block(size);
 		}
+	if (UHEAP_HAS_HOLES())
 	for(uint32 i=uheapPageAllocStart;i<uheapPageAllocBreak;)
 		{
 			if(uheap_arr[(i-USER_HEAP_START)/PAGE_SIZE]==0)
@@ -194,31 +200,33 @@ void* malloc(uint32 size)
 					center=0;
 					i+=(uheap_arr[(i-USER_HEAP_START)/PAGE_SIZE]*PAGE_SIZE);
 				}
-				uint32 actual_address;
-				if(type == 1)
-				{
-					actual_address=start_address;
-				}
-				else if(type == 2)
-				{
-					actual_address=address_of_max;
-				}
-				else if(num_of_pages<=(USER_HEAP_MAX-uheapPageAllocBreak)/PAGE_SIZE)
-				{
-					actual_address=uheapPageAllocBreak;
-					type=3;
-					uheapPageAllocBreak+=(num_of_pages*PAGE_SIZE);
-				}
-
-				if(type != -1)
-				{
-					uheap_arr[(actual_address-USER_HEAP_START)/PAGE_SIZE]=num_of_pages;
-					sys_allocate_user_mem(actual_address,size);
-					return (void*)actual_address;
-				}
-				return NULL;
 			}
 		}
+		uint32 actual_address;
+		if(type == 1)
+		{
+			actual_address=start_address;
+		}
+		else if(type == 2)
+		{
+			actual_address=address_of_max;
+		}
+		else if(num_of_pages<=(USER_HEAP_MAX-uheapPageAllocBreak)/PAGE_SIZE)
+		{
+			actual_address=uheapPageAllocBreak;
+			type=3;
+			uheapPageAllocBreak+=(num_of_pages*PAGE_SIZE);
+		}
+
+		if(type != -1)
+		{
+			uheap_arr[(actual_address-USER_HEAP_START)/PAGE_SIZE]=num_of_pages;
+			uheapUsedPages+=num_of_pages;
+			sys_allocate_user_mem(actual_address,size);
+			return (void*)actual_address;
+		}
+		return NULL;
+
 	//Comment the following line
 	//panic("malloc() is not implemented yet...!!");
 }
@@ -240,6 +248,7 @@ void free(void* virtual_address)
 				return;
 			}
 			uheap_arr[(virtualAddress-USER_HEAP_START)/PAGE_SIZE]=0;
+			uheapUsedPages-=size/PAGE_SIZE;
 			if (virtualAddress == uheapPageAllocBreak-size)
 			{
 				uheapPageAllocBreak=virtualAddress;
