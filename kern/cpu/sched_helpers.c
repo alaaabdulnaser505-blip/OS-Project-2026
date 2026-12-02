@@ -139,12 +139,13 @@ void sched_insert_ready(struct Env* env)
     if (isSchedMethodMLFQ())
     {
         // A newly created process starts at the highest priority level
-       if (env->env_status == ENV_NEW || env->env_status == ENV_UNKNOWN)
-        env->mlfq_level = 0;
+       // if (env->env_status == ENV_NEW || env->env_status == ENV_UNKNOWN)
+       //  env->mlfq_level = 0;
 
-        if (env->mlfq_level >= num_of_ready_queues)
-            env->mlfq_level = num_of_ready_queues - 1;
-
+       //  if (env->mlfq_level >= num_of_ready_queues)
+       //      env->mlfq_level = num_of_ready_queues - 1;
+		env->mlfq_level = 0;
+		env->isExpandedBefore = 0;
         env->mlfq_wait_start = ticks;
         env->env_status = ENV_READY;
 
@@ -154,6 +155,7 @@ void sched_insert_ready(struct Env* env)
     {
         env->env_status = ENV_READY;
         enqueue(&ProcessQueues.env_ready_queues[env->priority], env);
+		env->isExpandedBefore = env->priority;
     }
 }
 
