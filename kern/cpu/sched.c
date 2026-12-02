@@ -379,15 +379,19 @@ struct Env* fos_scheduler_MLFQ()
 				 * disable a previously configured LAPIC timer.
 				 */
 				if (quantums[i] > 0)
-{
-                  cpuclk_set_counter(quantums[i]);
-                  cpuclk_start();
-}
+					{
+					  cpuclk_set_counter(quantums[i]);
+					  cpuclk_start();
+					}
+				else
+					{
+						cpuclk_stop();
+					}
 				return next;
 			}
 		}
 	}
-
+	cpuclk_start();
 	return NULL;
 }
 //=========================
