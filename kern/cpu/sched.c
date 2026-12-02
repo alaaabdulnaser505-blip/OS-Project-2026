@@ -359,6 +359,7 @@ struct Env* fos_scheduler_MLFQ()
 			level = num_of_ready_queues - 1;
 
 		current->mlfq_level = level;
+		current->isExpandedBefore = level;
 		current->mlfq_wait_start = ticks;
 		enqueue(&ProcessQueues.env_ready_queues[level], current);
 	}
@@ -372,6 +373,8 @@ struct Env* fos_scheduler_MLFQ()
 
 			if (next != NULL)
 			{
+				next->mlfq_level = i;
+				next->isExpandedBefore = i;
 				/*
 				 * A positive quantum is programmed here.
 				 * Quantum 0 requires the timer path to explicitly support
@@ -445,7 +448,7 @@ void clock_interrupt_handler(struct Trapframe* tf)
 
             LIST_FOREACH_SAFE(e, &(ProcessQueues.env_ready_queues[i]), Env)
             {
-                if ((ticks - e->mlfq_wait_start) >= mlfq_starv_thresh)
+                if ((ticks - e->mlfq_wait_start) >= (uint64)mlfq_starv_thresh)
                 {
                     remove_from_queue(&(ProcessQueues.env_ready_queues[i]), e);
 
