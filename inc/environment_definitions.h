@@ -144,7 +144,7 @@ struct Env {
 	unsigned env_status;		// Status of the environment
 	int priority;				// Current priority
     uint8 mlfq_level;
-    uint32 mlfq_wait_start;
+    uint64 mlfq_wait_start;
 	char prog_name[PROGNAMELEN];// Program name (to print it via USER.cprintf in multitasking)
 	LIST_ENTRY(Env) prev_next_info;	// Free list link pointers
 
