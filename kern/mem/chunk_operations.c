@@ -172,11 +172,11 @@ void allocate_user_mem(struct Env* e, uint32 virtual_address, uint32 size)
 		for (uint32 i = 0; i < num_of_pages; i++)
 		{
 			uint32 va=virtual_address+(i*PAGE_SIZE), *tablePtr=NULL;
-			get_page_table(e->env_page_directory,va,tablePtr);
+			get_page_table(e->env_page_directory,va,&tablePtr);
 			if(tablePtr==NULL){
 				tablePtr=create_page_table(e->env_page_directory,va);
 			}
-			pt_set_page_permissions(e->env_page_directory,va,0,PERM_UHPAGE|PERM_USER);
+			pt_set_page_permissions(e->env_page_directory,va,PERM_UHPAGE|PERM_USER|PERM_WRITEABLE,0);
 		}
 
 	#endif
