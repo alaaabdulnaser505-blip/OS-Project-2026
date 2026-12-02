@@ -24,6 +24,18 @@ static uint32 freeAreaCount = 0;
 
 static struct kspinlock kheap_lock;
 
+static bool kheap_lock_enter(void)
+{
+	if (holding_kspinlock(&kheap_lock))
+		return 0;
+	acquire_kspinlock(&kheap_lock);
+	return 1;
+}
+static void kheap_lock_leave(bool tookLock)
+{
+	if (tookLock)
+		release_kspinlock(&kheap_lock);
+}
 /************************************************************************************/
 //==================================================================================//
 //============================== GIVEN FUNCTIONS ===================================//
@@ -56,39 +68,42 @@ void kheap_init()
 /**************************************************/
 /* BLOCK ALLOCATOR */
 /**************************************************/
+static void remove_free_area(uint32 index);
+static void add_free_area(uint32 start, uint32 pages);
+static void shrink_kheap_break();
 
 void* create_buddy_space()
 {
 	//TODO: [PROJECT'26.GM#2] KERNEL HEAP - [4] create_buddy_space
 	//Your code is here
-	acquire_kspinlock(&kheap_lock);
+	bool tookLock = kheap_lock_enter();
 	 uint32 pageVirtualAddress = kheapPageAllocBreak;
 
     if (pageVirtualAddress > KERNEL_HEAP_MAX ||
         PAGE_SIZE > KERNEL_HEAP_MAX - pageVirtualAddress)
     {
-		release_kspinlock(&kheap_lock);
+		kheap_lock_leave(tookLock);
         return NULL;
     }
+    kheapPageAllocBreak = pageVirtualAddress + PAGE_SIZE;
 
     if (alloc_page(ptr_page_directory,
                    pageVirtualAddress,
                    PERM_WRITEABLE | PERM_BUDDY,
                    1) != 0)
     {
-		release_kspinlock(&kheap_lock);
+		add_free_area(pageVirtualAddress, 1);
+			shrink_kheap_break();
+			kheap_lock_leave(tookLock);
         return NULL;
     }
 
-    kheapPageAllocBreak = pageVirtualAddress + PAGE_SIZE;
-   release_kspinlock(&kheap_lock);
+   kheap_lock_leave(tookLock);
     return (void*)pageVirtualAddress;
 	//Comment the following line
 	//panic("create_buddy_space() not implemented");
 }
 
-static void remove_free_area(uint32 index);
-static void add_free_area(uint32 start, uint32 pages);
 
 static void shrink_kheap_break()
 {
@@ -227,16 +242,16 @@ void* kmalloc(unsigned int size)
 
     if (size <= DYN_ALLOC_MAX_BLOCK_SIZE - META_DATA_SIZE)
     {
-        acquire_kspinlock(&kheap_lock);
+        bool tookLock = kheap_lock_enter();
         void* block = alloc_block(size);
-        release_kspinlock(&kheap_lock);
+        kheap_lock_leave(tookLock);
 
         return block;
     }
 
     uint32 no_pages = ROUNDUP(size, PAGE_SIZE) / PAGE_SIZE;
 
-    acquire_kspinlock(&kheap_lock);
+    bool tookLock = kheap_lock_enter();
 
     int selected_area = -1;
 
@@ -281,7 +296,7 @@ void* kmalloc(unsigned int size)
 
         if (no_pages > available_pages)
         {
-            release_kspinlock(&kheap_lock);
+            kheap_lock_leave(tookLock);
             return NULL;
         }
 
@@ -308,7 +323,7 @@ void* kmalloc(unsigned int size)
                             start_address + mapped_pages * PAGE_SIZE);
             }
 
-            release_kspinlock(&kheap_lock);
+            kheap_lock_leave(tookLock);
             return NULL;
         }
     }
@@ -333,7 +348,7 @@ void* kmalloc(unsigned int size)
         kheapPageAllocBreak += no_pages * PAGE_SIZE;
     }
 
-    release_kspinlock(&kheap_lock);
+    kheap_lock_leave(tookLock);
 
     return (void*)start_address;
 
@@ -371,9 +386,9 @@ void kfree(void* virtual_address)
     // Small allocation: Buddy System
     if (page_entry & PERM_BUDDY)
     {
-        acquire_kspinlock(&kheap_lock);
+        bool tookBuddyLock = kheap_lock_enter();
         free_block(virtual_address);
-        release_kspinlock(&kheap_lock);
+        kheap_lock_leave(tookBuddyLock);
         return;
     }
 
@@ -389,7 +404,7 @@ void kfree(void* virtual_address)
     if (no_pages == 0)
         panic("kfree: Invalid allocation address");
 
-    acquire_kspinlock(&kheap_lock);
+    bool tookLock = kheap_lock_enter();
 
     // Free all pages belonging to this allocation
     for (uint32 i = 0; i < no_pages; i++)
@@ -406,7 +421,7 @@ add_free_area(va, no_pages);
 
 shrink_kheap_break();
 
-release_kspinlock(&kheap_lock);
+kheap_lock_leave(tookLock);
 #else
 
     panic("Kernel Heap is disabled");
