@@ -15,8 +15,25 @@ int ipc_create_data_message(uint8 *data, uint16 length, struct Message* msg)
 {
 	//TODO: [PROJECT'26.IM#4] IPC#1 - [1] ipc_create_data_message
 	//Your code is here
+    if (msg == NULL)
+        return E_MB_INV_MSG;
+
+    if (length == 0 || length > MSG_MAX_SIZE || data == NULL)
+    {
+        msg->type = MSG_NULL;
+        msg->length = 0;
+        return E_MB_INV_MSG;
+    }
+
+    msg->type = MSG_DATA;
+    msg->length = length;
+    memcpy(msg->data, data, length);
+    msg->prev_next_info.le_next = NULL;
+    msg->prev_next_info.le_prev = NULL;
+	
+	
 	//Comment the following line
-	panic("ipc_create_data_message() is not implemented yet...!!");
+	//panic("ipc_create_data_message() is not implemented yet...!!");
 	//Note: msg is a return param (passed by reference)
 
 	return 0;
@@ -25,16 +42,40 @@ int ipc_send(uint32 destMailboxHandle, struct Message *msg)
 {
 	//TODO: [PROJECT'26.IM#4] IPC#1 - [4] ipc_send
 	//Your code is here
+
+ 	int result;
+
+    if (msg == NULL || myEnv == NULL || msg->length > MSG_MAX_SIZE ||
+        msg->senderID != myEnv->env_id)
+        return E_MB_OPER_FAILED;
+
+    result = sys_ipc_send(destMailboxHandle, msg);
+    if (result < 0)
+        panic("ipc_send: sys_ipc_send failed (%d)", result);
+    return 0;
+
 	//Comment the following line
-	panic("ipc_send() is not implemented yet...!!");
+	//panic("ipc_send() is not implemented yet...!!");
 
 }
 int ipc_receive(uint32 srcMailboxHandle, struct Message *msg)
 {
 	//TODO: [PROJECT'26.IM#4] IPC#1 - [6] ipc_receive
 	//Your code is here
+    int result;
+
+    if (msg == NULL || myEnv == NULL || msg->length > MSG_MAX_SIZE ||
+        (msg->receiverID != myEnv->env_id && msg->receiverID != UINT_MAX))
+        return E_MB_OPER_FAILED;
+
+    result = sys_ipc_receive(srcMailboxHandle, msg);
+    if (result < 0)
+        panic("ipc_receive: sys_ipc_receive failed (%d)", result);
+    return 0;
+	
+	
 	//Comment the following line
-	panic("ipc_receive() is not implemented yet...!!");
+	//panic("ipc_receive() is not implemented yet...!!");
 
 }
 int ipc_broadcast(uint32 destMailboxHandle, struct Message *msg)
