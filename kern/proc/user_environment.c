@@ -472,6 +472,8 @@ void env_start(void)
 //
 void env_free(struct Env *e)
 {
+	if (e != NULL && e->myMailBox != NULL)
+		ipc_delete_env_mailbox(e);
 	/*REMOVE THIS LINE BEFORE START CODING*/
 	//return;
 	/**************************************/
@@ -762,6 +764,8 @@ int allocate_environment(struct Env** e)
 // Free the given environment "e", simply by adding it to the free environment list.
 void free_environment(struct Env* e)
 {
+	if (e != NULL && e->myMailBox != NULL)
+		ipc_delete_env_mailbox(e);
 	memset(e, 0, sizeof(*e));
 	e->env_status = ENV_FREE;
 	LIST_INSERT_HEAD(&env_free_list, e);
@@ -1107,7 +1111,9 @@ void complete_environment_initialization(struct Env* e)
 	if (generation <= 0)	// Don't create a negative env_id.
 		generation = 1 << ENVGENSHIFT;
 	e->env_id = generation | (e - envs);
-
+	
+	if (e->myMailBox != NULL)
+		e->myMailBox->ownerID = e->env_id;
 	//cprintf("\n[%d] user kernel stack located in [%x,%x)\n", e->env_id, e->kstack, e->kstack + KERNEL_STACK_SIZE);
 	//cprintf("ENV_CREATE: envID = %d, orig index in envs = %d, calc index using ENVX = %d\n", e->env_id, (e - envs), ENVX(e->env_id));
 
