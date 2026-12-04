@@ -32,7 +32,6 @@ struct Mailbox
 
 	uint32 activeOps;			//Syscalls currently using this private mailbox
 	uint8 isValid;				//Cleared when the owning environment deletes it
-	uint8 deletePending;			//Last active syscall frees the deleted mailbox
 
 	/*linked list links*/
 	LIST_ENTRY(Mailbox) prev_next_info;
