@@ -169,7 +169,7 @@ void* malloc(uint32 size)
 	uint32 center=0,max_center=0,start_address=0,address_of_max;
 	uint32 num_of_pages=ROUNDUP(size,PAGE_SIZE)/PAGE_SIZE;
 	int type=-1;
-	if(size<=DYN_ALLOC_MAX_BLOCK_SIZE)
+	if(size<=DYN_ALLOC_MAX_BLOCK_SIZE-META_DATA_SIZE)
 		{
 			return alloc_block(size);
 		}
@@ -242,6 +242,11 @@ void free(void* virtual_address)
 		if(virtualAddress >= uheapPageAllocStart && virtualAddress < uheapPageAllocBreak )
 		{
 			virtualAddress=ROUNDDOWN(virtualAddress,PAGE_SIZE);
+			if (uheap_is_buddy[(virtualAddress-USER_HEAP_START)/PAGE_SIZE])
+			{
+				free_block(virtual_address);
+				return;
+			}
 			uint32 size=uheap_arr[(virtualAddress-USER_HEAP_START)/PAGE_SIZE]*PAGE_SIZE;
 			if(size==0)
 			{
